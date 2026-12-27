@@ -74,6 +74,7 @@ priv fn target_test_cases() -> Vec<TargetSpecCase> {
             triple: "arm64-apple-watchos10.4-simulator",
         },
         TargetSpecCase { target: ANDROID_ARM64, llvm_target: compiler.LlvmTarget.Aarch64Android, arch: compiler.TargetArch.Aarch64, os: compiler.TargetOsKind.Android, obj_format: compiler.ObjFormat.Elf, env: compiler.ParsedEnv.Android, short: "android-arm64", triple: "aarch64-unknown-linux-android28" },
+        TargetSpecCase { target: LINUX_ARMV7, llvm_target: compiler.LlvmTarget.Armv7Linux, arch: compiler.TargetArch.Armv7, os: compiler.TargetOsKind.Linux, obj_format: compiler.ObjFormat.Elf, env: compiler.ParsedEnv.Gnu, short: "linux-armv7", triple: "armv7-unknown-linux-gnueabihf" },
     ]
 }
 
@@ -139,6 +140,8 @@ test "every target's short name and canonical triple parse back to the same targ
     for spell in ["android-arm64", "aarch64-linux-android", "aarch64-linux-android28", "aarch64-linux-android35", "aarch64-unknown-linux-android28"] {
         assert Target.parse(spell)? == ANDROID_ARM64
     }
+    assert Target.parse("armv7-linux-gnueabihf")? == LINUX_ARMV7
+    assert LINUX_ARMV7.profile().ptr_width == compiler.PtrWidth.B32
     assert ANDROID_ARM64.triple() == "aarch64-unknown-linux-android28"
     assert ANDROID_ARM64.is_elf() && !ANDROID_ARM64.is_apple() && !ANDROID_ARM64.is_windows() && !ANDROID_ARM64.is_wasm() && !ANDROID_ARM64.is_musl()
     assert ANDROID_ARM64.is_android() && !LINUX_ARM64.is_android()
@@ -481,7 +484,7 @@ test "all twenty canonical targets differ in equality, ordering, hash, Show, tri
     assert !(MACOS_ARM64 == MACOS_X64)
 
     let all = target_test_all_canonical()
-    assert all.len() == 20
+    assert all.len() == 21
     for i in 0..all.len() {
         let ti = all[i]
         assert Target.parse(ti.triple())? == ti
@@ -649,8 +652,8 @@ test "pkg_native_link selects platform-specific manifest sections across targets
 test "supported_target_names and unrecognized_target_message match TARGET_PROFILES" {
     let names = supported_target_names()
     assert names.len() == compiler.TARGET_PROFILES.len()
-    let msg = unrecognized_target_message("linux-armv7")
-    assert msg.starts_with("unrecognized target 'linux-armv7'\nsupported: ")
+    let msg = unrecognized_target_message("linux-armv6")
+    assert msg.starts_with("unrecognized target 'linux-armv6'\nsupported: ")
     for p in compiler.TARGET_PROFILES {
         let sp = p.spelling()
         assert names.contains(sp)

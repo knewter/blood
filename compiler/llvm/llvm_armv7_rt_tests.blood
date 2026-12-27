@@ -1,0 +1,14 @@
+namespace compiler;
+
+test "ARMv7 freestanding IR uses ELF memory and a time adapter" {
+    let rt = RtInput { target: "linux-armv7", arena_capacity_bytes: 65536, unchecked_bounds: false, mode: RtMode.Program }
+    let ir = rt.emit_armv7_rt_ir()?
+    assert ir.contains("target triple = \"armv7-unknown-linux-gnueabihf\"")
+    assert ir.contains("@__blood_armv7_heap = internal global [67108864 x i8] zeroinitializer")
+    assert ir.contains("icmp ule i64 %end64, %end")
+    assert target_os_tag(LlvmTarget.Armv7Linux) == 3u8
+    assert !target_is_wasm(LlvmTarget.Armv7Linux)
+    assert !ir.contains("@llvm.wasm.")
+    assert !ir.contains("@__truncsfhf2")
+    assert try { let _ = rt.emit_wasm_rt_ir()?; false } catch { BodyGap { .. } => true }
+}

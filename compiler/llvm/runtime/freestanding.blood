@@ -101,6 +101,7 @@ priv fn freestanding_rt_ir(rt: RtInput, target: LlvmTarget, pages: FreestandingP
     push_freestanding_globals(mut out, target, rt.mode, link, rt.arena_capacity_bytes, frame, host_exports, pages)
     push_freestanding_allocator(mut out, target, link, host_exports, pages)
     push_freestanding_libc_primitives(mut out, link)
+    if target is .Wasm32Unknown { push_freestanding_f16_libcalls(mut out, link) }
     push_freestanding_rtsys_stubs(mut out, link)
     push_state_helpers(mut out, link, state_cells(), StateHelperOptions { with_set: true, process: false, attach_arena: false }, target)
     out.push("\n")
@@ -447,7 +448,6 @@ priv fn push_freestanding_libc_primitives(mut out: str, link: str) {
         ("diff", ["%za = zext i8 %va to i32", "%zb = zext i8 %vb to i32", "%d = sub nsw i32 %za, %zb", "ret i32 %d"]),
         ("eq", ["ret i32 0"]),
     ])
-    push_freestanding_f16_libcalls(mut out, link)
     push_wasm_math_libcalls(mut out, link)
 }
 

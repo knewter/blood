@@ -202,6 +202,7 @@ pub enum LlvmTarget {
     Aarch64Watchos,
     Aarch64WatchosSimulator,
     Aarch64Android,
+    Armv7Linux,
 }
 
 /// The instruction set a target's emitted code runs on.
@@ -210,14 +211,16 @@ pub enum TargetArch {
     Aarch64,
     X86_64,
     Wasm32,
+    Armv7,
 }
 
-/// The canonical LLVM architecture token (`aarch64`, `x86_64`, `wasm32`).
+/// The canonical LLVM architecture token (`aarch64`, `armv7`, `x86_64`, `wasm32`).
 pub fn TargetArch.llvm_name(a: TargetArch) -> str {
     match a {
         TargetArch.Aarch64 => "aarch64",
         TargetArch.X86_64 => "x86_64",
         TargetArch.Wasm32 => "wasm32",
+        TargetArch.Armv7 => "armv7",
     }
 }
 
@@ -350,7 +353,7 @@ priv fn apple_arm64_profile(target: LlvmTarget, os: TargetOsKind) -> TargetProfi
 }
 
 priv fn linux_profile(target: LlvmTarget, arch: TargetArch, c_abi: CAbi, c_narrow_int_ext: CNarrowIntExt, c_bool_ext: CBoolExt) -> TargetProfile {
-    TargetProfile { target, arch, os: TargetOsKind.Linux, ptr_width: PtrWidth.B64, c_abi, c_narrow_int_ext, c_bool_ext, obj_format: ObjFormat.Elf, weak_strategy: WeakStrategy.ElfComdat, blame_section: BlameSection.DotBloodBlame, errno: ErrnoKind.GlibcLocation, endian: Endian.Little }
+    TargetProfile { target, arch, os: TargetOsKind.Linux, ptr_width: c_abi_ptr(c_abi), c_abi, c_narrow_int_ext, c_bool_ext, obj_format: ObjFormat.Elf, weak_strategy: WeakStrategy.ElfComdat, blame_section: BlameSection.DotBloodBlame, errno: ErrnoKind.GlibcLocation, endian: Endian.Little }
 }
 
 priv fn windows_profile(target: LlvmTarget, arch: TargetArch, c_abi: CAbi, c_bool_ext: CBoolExt) -> TargetProfile {
@@ -361,7 +364,7 @@ priv fn wasm_profile(target: LlvmTarget, os: TargetOsKind, blame_section: BlameS
     TargetProfile { target, arch: TargetArch.Wasm32, os, ptr_width: PtrWidth.B32, c_abi: CAbi.Wasm32, c_narrow_int_ext: CNarrowIntExt.SignZeroExt, c_bool_ext: CBoolExt.ZeroExt, obj_format: ObjFormat.Wasm, weak_strategy: WeakStrategy.WasmWeak, blame_section, errno: ErrnoKind.GlibcLocation, endian: Endian.Little }
 }
 
-pub const TARGET_PROFILES: [TargetProfile; 18] = [
+pub const TARGET_PROFILES: [TargetProfile; 19] = [
     apple_arm64_profile(LlvmTarget.Aarch64MacOs, TargetOsKind.MacOs),
     TargetProfile { target: LlvmTarget.X86_64MacOs, arch: TargetArch.X86_64, c_abi: CAbi.SysV64, ..apple_arm64_profile(LlvmTarget.Aarch64MacOs, TargetOsKind.MacOs) },
     linux_profile(LlvmTarget.X86_64Linux, TargetArch.X86_64, CAbi.SysV64, CNarrowIntExt.SignZeroExt, CBoolExt.ZeroExt),
@@ -380,6 +383,7 @@ pub const TARGET_PROFILES: [TargetProfile; 18] = [
     apple_arm64_profile(LlvmTarget.Aarch64Watchos, TargetOsKind.WatchOs),
     apple_arm64_profile(LlvmTarget.Aarch64WatchosSimulator, TargetOsKind.WatchOsSimulator),
     TargetProfile { target: LlvmTarget.Aarch64Android, arch: TargetArch.Aarch64, os: TargetOsKind.Android, ptr_width: PtrWidth.B64, c_abi: CAbi.Aapcs64, c_narrow_int_ext: CNarrowIntExt.None, c_bool_ext: CBoolExt.None, obj_format: ObjFormat.Elf, weak_strategy: WeakStrategy.ElfComdat, blame_section: BlameSection.DotBloodBlame, errno: ErrnoKind.BionicErrno, endian: Endian.Little },
+    linux_profile(LlvmTarget.Armv7Linux, TargetArch.Armv7, CAbi.Aapcs32, CNarrowIntExt.SignZeroExt, CBoolExt.ZeroExt),
 ]
 
 /// The zero-based index of `t` in `TARGET_PROFILES`.
@@ -404,6 +408,7 @@ priv fn target_profile_index(t: LlvmTarget) -> u64 {
         LlvmTarget.Aarch64Watchos => 15u64,
         LlvmTarget.Aarch64WatchosSimulator => 16u64,
         LlvmTarget.Aarch64Android => 17u64,
+        LlvmTarget.Armv7Linux => 18u64,
     }
 }
 
@@ -434,6 +439,7 @@ priv fn target_names(t: LlvmTarget) -> (str, str) {
         LlvmTarget.Aarch64WatchosSimulator =>
             ("watchos-sim-arm64", "arm64-apple-watchos10.4-simulator"),
         LlvmTarget.Aarch64Android => ("android-arm64", "aarch64-unknown-linux-android28"),
+        LlvmTarget.Armv7Linux => ("linux-armv7", "armv7-unknown-linux-gnueabihf"),
     }
 }
 
@@ -478,6 +484,9 @@ pub fn TargetProfile.test_bin_ext(p: TargetProfile) -> str {
 /// inheriting Darwin's.
 @budget(max_heap_allocs: 0)
 pub fn TargetProfile.os_tag(p: TargetProfile) -> u8 {
+    // The ARM ELF host embeds the same single-threaded guest API as wasm32.
+    // The Linux std profile requires the hosted POSIX allocator and worker pool.
+    if p.target is .Armv7Linux { return 3 }
     match p.os {
         .Linux | .Android => 0,
         .MacOs | .Ios | .IosSimulator | .MacCatalyst
@@ -508,6 +517,7 @@ pub fn TargetProfile.is_wasm(p: TargetProfile) -> bool { p.obj_format is ObjForm
 /// Whether this target is freestanding (no host OS libc; emits the freestanding runtime unit).
 @budget(max_heap_allocs: 0)
 pub fn TargetProfile.is_freestanding(p: TargetProfile) -> bool {
+    if p.target is .Armv7Linux { return true }
     match p.os {
         TargetOsKind.Unknown => true,
         TargetOsKind.MacOs | TargetOsKind.Linux | TargetOsKind.Windows | TargetOsKind.Wasi
@@ -765,6 +775,7 @@ priv fn triple_env_matches(os: TargetOsKind, env: ParsedEnv) -> bool {
 }
 
 priv fn triple_shortcut(name: str) -> Option<LlvmTarget> {
+    if name == "armv7-linux-gnueabihf" { return .Some(LlvmTarget.Armv7Linux) }
     if name == "wasm32" { return .Some(LlvmTarget.Wasm32Unknown) }
     if name == "wasi" || name == "wasip1" { return .Some(LlvmTarget.Wasm32Wasi) }
     for p in TARGET_PROFILES {

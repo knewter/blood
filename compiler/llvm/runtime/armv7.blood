@@ -1,0 +1,44 @@
+/// Single-threaded ARMv7 runtime with an ELF zero-fill heap.
+///
+/// Use `blood build --target linux-armv7 --emit ir --release -o ir` and compile the
+/// result with an external LLVM toolchain. The short triple `armv7-linux-gnueabihf`
+/// also works. The target uses little-endian 32-bit pointers, hard-float calling
+/// conventions and a single-threaded freestanding runtime with a 64 MiB zero-fill
+/// heap. Keep the exported entry points when internalizing and eliminating unused
+/// code. Link the resulting object with a matching ARM host and startup code.
+///
+/// The ELF host supplies any retained OS imports. The embedded program sees
+/// the single-threaded guest profile (`std.os.Os.Wasm`, OS tag 3) so std avoids
+/// the POSIX worker pool. Linux-specific conditional code is excluded. Supply
+/// `__wasi_clock_time_get` for wall time and monotonic clocks. This interface
+/// uses a pointer to a u64 nanosecond count. Audit OS calls for 32-bit sizes
+/// and signed return values. The freestanding environment and thread functions are stubs.
+/// Use scalar or pointer C interfaces. Passing C records by value is unsupported.
+/// Android armeabi-v7a uses a different calling convention and platform runtime.
+namespace compiler;
+
+pub trait Armv7RtEmit {
+    /// Emit a bounded heap for an ARMv7 module embedded in a Linux host.
+    fn emit_armv7_rt_ir(rt: Self) -> str fails { BodyGap }
+}
+
+impl Armv7RtEmit for RtInput {
+    fn emit_armv7_rt_ir(rt: RtInput) -> str fails { BodyGap } {
+        let bytes: u64 = 64 * 1024 * 1024
+        let base = "@__blood_armv7_heap"
+        let pages = FreestandingPageSource {
+            intrinsics: [],
+            global_decls: "$base = internal global [$bytes x i8] zeroinitializer, align 16\n",
+            heap_base_sym: base.clone(),
+            grow_to_blocks: [
+                ("entry", [
+                    "%limit = getelementptr i8, ptr $base, i32 $bytes",
+                    "%end = ptrtoint ptr %limit to i64",
+                    "%fits = icmp ule i64 %end64, %end",
+                    "ret i1 %fits",
+                ]),
+            ],
+        }
+        freestanding_rt_ir(rt, LlvmTarget.Armv7Linux, pages)?
+    }
+}

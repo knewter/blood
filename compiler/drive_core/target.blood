@@ -39,6 +39,8 @@ pub const WATCHOS_SIM_ARM64: Target = Target { parsed: compiler.ParsedTarget { t
 pub const LINUX_X64: Target = Target { parsed: compiler.ParsedTarget { target: compiler.LlvmTarget.X86_64Linux, env: compiler.ParsedEnv.Gnu } }
 /// ARM64 Linux, glibc.
 pub const LINUX_ARM64: Target = Target { parsed: compiler.ParsedTarget { target: compiler.LlvmTarget.Aarch64Linux, env: compiler.ParsedEnv.Gnu } }
+/// ARMv7 Linux hard-float, freestanding IR.
+pub const LINUX_ARMV7: Target = Target { parsed: compiler.ParsedTarget { target: compiler.LlvmTarget.Armv7Linux, env: compiler.ParsedEnv.Gnu } }
 /// Intel Linux, musl.
 pub const LINUX_X64_MUSL: Target = Target { parsed: compiler.ParsedTarget { target: compiler.LlvmTarget.X86_64Linux, env: compiler.ParsedEnv.Musl } }
 /// ARM64 Linux, musl.
