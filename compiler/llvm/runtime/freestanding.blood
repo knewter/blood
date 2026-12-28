@@ -100,7 +100,7 @@ priv fn freestanding_rt_ir(rt: RtInput, target: LlvmTarget, pages: FreestandingP
     push_freestanding_intrinsics(mut out, pages)
     push_freestanding_globals(mut out, target, rt.mode, link, rt.arena_capacity_bytes, frame, host_exports, pages)
     push_freestanding_allocator(mut out, target, link, host_exports, pages)
-    push_freestanding_libc_primitives(mut out, link)
+    push_freestanding_libc_primitives(mut out, link, target)
     if target is .Wasm32Unknown { push_freestanding_f16_libcalls(mut out, link) }
     push_freestanding_rtsys_stubs(mut out, link)
     push_state_helpers(mut out, link, state_cells(), StateHelperOptions { with_set: true, process: false, attach_arena: false }, target)
@@ -405,19 +405,23 @@ priv fn push_freestanding_allocator(mut out: str, target: LlvmTarget, link: str,
     push_freestanding_alloc_libc(mut out, link)
 }
 
-priv fn push_freestanding_libc_primitives(mut out: str, link: str) {
+priv fn push_freestanding_libc_primitives(mut out: str, link: str, target: LlvmTarget) {
     push_ir_fn(mut out, "define ${link}i128 @__multi3(i128 %a, i128 %b) #0", [
         ("entry", ["%alo = trunc i128 %a to i64", "%ash = lshr i128 %a, 64", "%ahi = trunc i128 %ash to i64", "%blo = trunc i128 %b to i64", "%bsh = lshr i128 %b, 64", "%bhi = trunc i128 %bsh to i64", "%x0 = and i64 %alo, 4294967295", "%y0 = and i64 %blo, 4294967295", "%p00 = mul nuw i64 %y0, %x0", "%p00h = lshr i64 %p00, 32", "%p00l = and i64 %p00, 4294967295", "%x1 = lshr i64 %alo, 32", "%p10 = mul nuw i64 %y0, %x1", "%t1 = add nuw i64 %p00h, %p10", "%t1h = lshr i64 %t1, 32", "%t1l = and i64 %t1, 4294967295", "%y1 = lshr i64 %blo, 32", "%p01 = mul nuw i64 %y1, %x0", "%t2 = add nuw i64 %t1l, %p01", "%t2s = shl i64 %t2, 32", "%rlo = or i64 %t2s, %p00l", "%t2h = lshr i64 %t2, 32", "%p11 = mul nuw i64 %y1, %x1", "%zlo = zext i64 %rlo to i128", "%ab = mul i64 %ahi, %blo", "%ba = mul i64 %bhi, %alo", "%h0 = add i64 %p11, %ab", "%h1 = add i64 %h0, %ba", "%h2 = add i64 %h1, %t1h", "%rhi = add i64 %h2, %t2h", "%zhi = zext i64 %rhi to i128", "%shi = shl nuw i128 %zhi, 64", "%res = or i128 %shi, %zlo", "ret i128 %res"]),
     ])
-    push_ir_fn(mut out, "define ${link}ptr @memcpy(ptr %dst, ptr nocapture readonly %src, i32 %n) #0", [
-        ("entry", ["call void @llvm.memcpy.p0.p0.i32(ptr %dst, ptr %src, i32 %n, i1 false)", "ret ptr %dst"]),
-    ])
-    push_ir_fn(mut out, "define ${link}ptr @memmove(ptr %dst, ptr nocapture readonly %src, i32 %n) #0", [
-        ("entry", ["call void @llvm.memmove.p0.p0.i32(ptr %dst, ptr %src, i32 %n, i1 false)", "ret ptr %dst"]),
-    ])
-    push_ir_fn(mut out, "define ${link}ptr @memset(ptr %dst, i32 %c, i32 %n) #0", [
-        ("entry", ["%b = trunc i32 %c to i8", "call void @llvm.memset.p0.i32(ptr %dst, i8 %b, i32 %n, i1 false)", "ret ptr %dst"]),
-    ])
+    // On ARM, LLVM can lower these intrinsics to calls to their C names.
+    // Defining the same names here would make those calls recursive.
+    if target_is_wasm(target) {
+        push_ir_fn(mut out, "define ${link}ptr @memcpy(ptr %dst, ptr nocapture readonly %src, i32 %n) #0", [
+            ("entry", ["call void @llvm.memcpy.p0.p0.i32(ptr %dst, ptr %src, i32 %n, i1 false)", "ret ptr %dst"]),
+        ])
+        push_ir_fn(mut out, "define ${link}ptr @memmove(ptr %dst, ptr nocapture readonly %src, i32 %n) #0", [
+            ("entry", ["call void @llvm.memmove.p0.p0.i32(ptr %dst, ptr %src, i32 %n, i1 false)", "ret ptr %dst"]),
+        ])
+        push_ir_fn(mut out, "define ${link}ptr @memset(ptr %dst, i32 %c, i32 %n) #0", [
+            ("entry", ["%b = trunc i32 %c to i8", "call void @llvm.memset.p0.i32(ptr %dst, i8 %b, i32 %n, i1 false)", "ret ptr %dst"]),
+        ])
+    }
     push_ir_fn(mut out, "define ${link}i32 @strlen(ptr nocapture readonly %s) readonly #0", [
         ("entry", ["br label %loop"]),
         ("loop", ["%i = phi i32 [ 0, %entry ], [ %next, %step ]", "%p = getelementptr inbounds i8, ptr %s, i32 %i", "%b = load i8, ptr %p, align 1", "%z = icmp eq i8 %b, 0", "br i1 %z, label %done, label %step"]),

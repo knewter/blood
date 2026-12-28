@@ -6,6 +6,7 @@
 /// conventions and a single-threaded freestanding runtime with a 64 MiB zero-fill
 /// heap. Keep the exported entry points when internalizing and eliminating unused
 /// code. Link the resulting object with a matching ARM host and startup code.
+/// The host must supply any referenced memcpy, memmove and memset routines.
 ///
 /// The ELF host supplies any retained OS imports. The embedded program sees
 /// the single-threaded guest profile (`std.os.Os.Wasm`, OS tag 3) so std avoids

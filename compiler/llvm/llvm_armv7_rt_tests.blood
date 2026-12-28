@@ -9,6 +9,10 @@ test "ARMv7 freestanding IR uses ELF memory and a time adapter" {
     assert target_os_tag(LlvmTarget.Armv7Linux) == 3u8
     assert !target_is_wasm(LlvmTarget.Armv7Linux)
     assert !ir.contains("@llvm.wasm.")
+    assert !ir.contains("@memcpy(")
+    assert !ir.contains("@memmove(")
+    assert !ir.contains("@memset(")
+    assert ir.contains("@llvm.memcpy.p0.p0.i32(")
     assert !ir.contains("@__truncsfhf2")
     assert try { let _ = rt.emit_wasm_rt_ir()?; false } catch { BodyGap { .. } => true }
 }
